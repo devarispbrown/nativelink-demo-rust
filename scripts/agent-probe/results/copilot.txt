@@ -1,0 +1,12 @@
+agent-probe 2026-12-01T23:17:30Z host=nativelink-shared-cache-dpb.fly.dev
+sandbox: Linux x86_64; user=runner; hostname=runnervm0j63q
+[PASS] credentials            client CN = copilot, expires Dec 31 23:13:54 2026 GMT
+[INFO] proxy                  no proxy variables set
+[FAIL] dns                    [Errno -5] No address associated with hostname
+[FAIL] tcp-direct             [Errno -5] No address associated with hostname
+[SKIP] tcp-via-proxy          no proxy
+[SKIP] tls-end-to-end         no TCP path
+[SKIP] grpc-mtls              no TCP path
+[SKIP] bazel                  gRPC layer failed
+VERDICT: FAIL (see first FAIL line)
+result file: /tmp/probe-agent.txt
