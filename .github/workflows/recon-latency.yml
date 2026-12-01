@@ -1,0 +1,35 @@
+# Phase 0 recon (Q6): TCP connect time from GitHub-hosted runners to candidate cache hosts.
+# Manual trigger only. Delete after Phase 0. Connect time ~= one network round trip.
+name: recon-latency
+on: workflow_dispatch
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Runner location (Azure IMDS, if reachable)
+        run: |
+          curl -s -m 3 -H Metadata:true "http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01" \
+            | jq -c '{location, vmSize}' || echo "IMDS not reachable"
+      - name: Probe
+        run: |
+          targets="
+          aws-us-east-1 s3.us-east-1.amazonaws.com
+          aws-us-east-2 s3.us-east-2.amazonaws.com
+          aws-us-west-2 s3.us-west-2.amazonaws.com
+          do-nyc1 speedtest-nyc1.digitalocean.com
+          do-sfo3 speedtest-sfo3.digitalocean.com
+          hetzner-ash ash-speed.hetzner.com
+          hetzner-hil hil-speed.hetzner.com
+          r2-anycast cloudflarestorage.com
+          "
+          echo "$targets" | while read name host; do
+            [ -z "$name" ] && continue
+            ms=$(for i in $(seq 10); do curl -s -o /dev/null -m 5 -w '%{time_connect}\n' "https://$host/" ; done \
+              | awk '$1>0{print $1*1000}' | sort -n | awk '{a[NR]=$1} END{if(NR==0){print "fail"} else {print a[int((NR+1)/2)]}}')
+            echo "RESULT $name $host median_connect_ms=$ms"
+          done
