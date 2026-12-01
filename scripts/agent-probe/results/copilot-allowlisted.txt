@@ -1,0 +1,12 @@
+agent-probe 2026-12-01T23:38:06Z host=nativelink-shared-cache-dpb.fly.dev port=443
+sandbox: Linux x86_64; user=runner; hostname=runnervm0j63q
+[PASS] credentials            client CN = copilot, expires Dec 31 23:13:54 2026 GMT
+[INFO] proxy                  no proxy variables set
+[PASS] dns                    168.220.86.66
+[PASS] tcp-direct             connected in 4.1 ms
+[SKIP] tcp-via-proxy          no proxy
+[FAIL] tls-end-to-end         INTERCEPTED: issuer=O = mkcert development CA, OU = runner@runnervm0j63q, CN = mkcert runner@runnervm0j63q (not the cache CA)
+[FAIL] grpc-mtls              grpc-status=none; HTTP/2 502  
+[SKIP] bazel                  gRPC layer failed
+VERDICT: FAIL (see first FAIL line)
+result file: /tmp/probe-agent.txt
