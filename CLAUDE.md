@@ -93,9 +93,11 @@ NON-NEGOTIABLES
   never an estimate.
 - Host in US-East (Ashburn). Hosted runners span several Azure regions; say
   so when quoting latency.
-- Agent sessions: Codex removes secrets before the agent phase and blocks
-  network by default; Claude Code cloud runs behind an HTTP/HTTPS proxy.
-  Prove gRPC + mTLS from each platform before claiming agent support.
+- Agent support is what was measured (RECON "Q5 live test"): CI on 443;
+  Copilot cloud agent on port 8443 (its firewall intercepts TLS on 443);
+  local agent sessions on 443. Claude Code on the web is NOT supported (its
+  gateway intercepts TLS on 443 and resets other ports). Codex is untested.
+  Never claim more than this.
 
 OUT OF SCOPE (MoSCoW "Won't"): GitLab, remote execution, multi-tenant
 hosting, billing, autoscaling, production HA.
