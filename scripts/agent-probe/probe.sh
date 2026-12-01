@@ -6,6 +6,7 @@
 # Inputs (environment):
 #   PROBE_FORCE_PROXY=1                use the proxy path even if direct TCP works (testing)
 #   NL_CACHE_HOST                      e.g. nativelink-shared-cache-dpb.fly.dev
+#   NL_CACHE_PORT                      default 443 (the Fly app also serves 8443)
 #   NL_CA_CRT, NL_CLIENT_CRT, NL_CLIENT_KEY              PEM text, or
 #   NL_CA_CRT_B64, NL_CLIENT_CRT_B64, NL_CLIENT_KEY_B64  base64 of the PEM files
 #   PROBE_SKIP_BAZEL=1                 network layers only
@@ -17,7 +18,7 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 host=${NL_CACHE_HOST:?set NL_CACHE_HOST}
-port=443
+port=${NL_CACHE_PORT:-443}
 out=${PROBE_OUT:-$here/probe-result.txt}
 work=$(mktemp -d)
 creds="$work/creds"
@@ -37,7 +38,7 @@ materialize() { # name pem-var b64-var
   [[ -s "$f" ]]
 }
 
-say "agent-probe $(date -u +%FT%TZ) host=$host"
+say "agent-probe $(date -u +%FT%TZ) host=$host port=$port"
 say "sandbox: $(uname -sm); user=$(id -un 2>/dev/null); hostname=$(hostname 2>/dev/null)"
 
 # 0. credentials
@@ -70,7 +71,7 @@ fi
 
 # 3. direct TCP
 direct=0
-if msg=$(python3 -c 'import socket,sys,time;t=time.time();socket.create_connection((sys.argv[1],443),timeout=8).close();print(f"{(time.time()-t)*1000:.1f} ms")' "$host" 2>&1); then
+if msg=$(python3 -c 'import socket,sys,time;t=time.time();socket.create_connection((sys.argv[1],int(sys.argv[2])),timeout=8).close();print(f"{(time.time()-t)*1000:.1f} ms")' "$host" "$port" 2>&1); then
   direct=1; result PASS tcp-direct "connected in $msg"
   if [[ "${PROBE_FORCE_PROXY:-}" == "1" && -n "$proxy" ]]; then direct=0; result INFO tcp-direct "ignored (PROBE_FORCE_PROXY=1)"; fi
 else
@@ -80,11 +81,11 @@ fi
 # 4. CONNECT through proxy
 via_proxy=0
 if [[ -n "$proxy" ]]; then
-  if msg=$(python3 - "$proxy" "$host" <<'PY' 2>&1
+  if msg=$(python3 - "$proxy" "$host" "$port" <<'PY' 2>&1
 import socket, sys, urllib.parse as u
 p = u.urlparse(sys.argv[1] if "://" in sys.argv[1] else "http://" + sys.argv[1])
 s = socket.create_connection((p.hostname, p.port or 80), timeout=8)
-s.sendall(f"CONNECT {sys.argv[2]}:443 HTTP/1.1\r\nHost: {sys.argv[2]}:443\r\n\r\n".encode())
+s.sendall(f"CONNECT {sys.argv[2]}:{sys.argv[3]} HTTP/1.1\r\nHost: {sys.argv[2]}:{sys.argv[3]}\r\n\r\n".encode())
 line = s.recv(4096).split(b"\r\n", 1)[0].decode(errors="replace")
 print(line)
 sys.exit(0 if " 200" in line else 1)
@@ -124,7 +125,7 @@ if ((direct == 1 || via_proxy == 1)); then
     --cacert "$creds/ca.crt" --cert "$creds/client.crt" --key "$creds/client.key" \
     -H 'content-type: application/grpc' -H 'te: trailers' \
     --data-binary @"$work/req.bin" -o "$work/resp.bin" -D - \
-    "https://$host/build.bazel.remote.execution.v2.Capabilities/GetCapabilities" 2>&1)
+    "https://$host:$port/build.bazel.remote.execution.v2.Capabilities/GetCapabilities" 2>&1)
   gs=$(printf '%s\n' "$hdrs" | tr -d '\r' | sed -n 's/^grpc-status: *//p' | tail -1)
   proto=$(printf '%s\n' "$hdrs" | head -1 | tr -d '\r')
   if [[ "$gs" == "0" ]]; then
