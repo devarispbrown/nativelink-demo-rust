@@ -189,5 +189,6 @@ else
   fi
 fi
 
-if grep -q '^\[FAIL' "$out"; then say "VERDICT: FAIL (see first FAIL line)"; else say "VERDICT: PASS"; fi
 say "result file: $out"
+if grep -q '^\[FAIL' "$out"; then say "VERDICT: FAIL (see first FAIL line)"; exit 1; fi
+say "VERDICT: PASS"
