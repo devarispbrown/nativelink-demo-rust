@@ -19,6 +19,8 @@ Phase numbers and gates come from the build plan. Record decisions in `docs/DECI
 
 ## Context
 
+Original block from the brief, amended 2026-12-01 with Phase 0 results. Evidence: [nativelink-shared-cache/docs/RECON.md](https://github.com/devarispbrown/nativelink-shared-cache/blob/main/docs/RECON.md).
+
 ```
 CONTEXT — NativeLink take-home (VP of Product, Trace Machina)
 
@@ -37,12 +39,21 @@ THE ASSIGNMENT
 
 WHAT ALREADY EXISTS (do not duplicate; extend)
 - TraceMachina/nativelink-action: writes .bazelrc to point Bazel at NativeLink
-  Cloud. Inputs api_key/account/prefix (required), cache_url/bes_url/
-  scheduler_url for self-hosted. Config only, no container. ~2 stars.
+  Cloud. Inputs api_key/account/prefix are required even for self-hosted use
+  (e51b024); self-hosted works only with placeholder values plus explicit
+  bes_url and bes_results_url, or Bazel exits 38 on the BES upload. Candidate
+  upstream PR (patches/nativelink-action/) makes cache_url sufficient. No TLS
+  client-cert inputs. Its attribution_url input talks to Trace Machina's
+  private GitHub App, which does Cloud build attribution only.
+  Config only, no container. ~2 stars.
 - Docs (docs.nativelink.com): Quickstart, Verify your cache, Connect your
   build (Bazel, Buck2, Siso, Chromium, Pants, BuildStream, CMake/recc),
   stores incl. S3, TLS and auth, Troubleshooting, OSS vs Enterprise.
 - No docs page covers GitHub Actions / CI. No doctor/check command exists.
+- NativeLink v1.9.1 auth: mTLS only (TlsConfig.client_ca_file). No token or
+  API-key auth server-side; x-nativelink-api-key is ignored. The released
+  image ships no CA roots: S3/R2 stores need a mounted CA bundle and
+  SSL_CERT_FILE.
 - Pricing: Open Source (free, self-hosted, unlimited) -> Enterprise Tier 1/2
   (admin UI + build dashboards, MCP server, autoscaling, SSO, support).
   Confirmed by Trace Machina: the focus is self-hosted + Enterprise. They
@@ -52,14 +63,17 @@ WHAT ALREADY EXISTS (do not duplicate; extend)
   bottleneck."
 
 THE BET
-A GitHub App that sets up ONE self-hosted NativeLink container as a SHARED
-cache for CI and AI coding-agent sessions. Install the app -> it opens a PR
-that wires the existing nativelink-action (self-hosted mode) and agent setup
-files to that cache. Demo: parallel agent sessions + CI matrix share one warm
+A GitHub App that sets up ONE self-hosted NativeLink container, protected by
+mTLS, as a SHARED cache for CI and AI coding-agent sessions. Install the app
+-> it opens a PR that wires the existing nativelink-action (self-hosted
+mode) and agent setup files to that cache. Demo: parallel agent sessions + CI matrix share one warm
 cache; Bazel disk-cache shown side by side as the honest baseline.
 The app is an early version of the paid lightweight self-service product:
 free to install, with a paid self-serve plan between OSS and Enterprise
 (GitHub Marketplace paid plans are the likely payment rail).
+Marketplace paid plans require Trace Machina's verified-publisher org,
+monthly + annual billing, and should have 100+ installs; GitHub keeps 5%.
+Per-unit pricing is per user, so the self-serve plan is flat-rate or per-seat.
 
 NON-NEGOTIABLES
 - Never invent config keys, flags or APIs. Verify against source and cite.
@@ -72,6 +86,16 @@ NON-NEGOTIABLES
 - No remote execution in the demo (the stock container has no toolchain).
 - Every claim in docs or the demo is backed by a measured number or a link.
 - US English. Direct prose. No marketing adjectives.
+- The cache is never reachable without a client certificate. A missing or
+  rejected cert fails the build, so fork PRs skip the cache step entirely.
+- Receipt and benchmark numbers come from BEP BuildMetrics
+  (actionSummary.runnerCount). Time saved is a measured wall-time difference,
+  never an estimate.
+- Host in US-East (Ashburn). Hosted runners span several Azure regions; say
+  so when quoting latency.
+- Agent sessions: Codex removes secrets before the agent phase and blocks
+  network by default; Claude Code cloud runs behind an HTTP/HTTPS proxy.
+  Prove gRPC + mTLS from each platform before claiming agent support.
 
 OUT OF SCOPE (MoSCoW "Won't"): GitLab, remote execution, multi-tenant
 hosting, billing, autoscaling, production HA.
