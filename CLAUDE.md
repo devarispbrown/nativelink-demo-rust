@@ -2,13 +2,18 @@
 
 ## This repo
 
-**Purpose:** The demo target. A small Rust workspace built with Bazel. The GitHub App installs here, opens its setup PR, and CI plus parallel agent sessions build against the shared cache. Bazel disk cache runs side by side as the baseline.
+**Purpose:** Task 2. The Bazel + rules_rust workspace that the GitHub App installs on. The app opens its setup PR here. CI and parallel agent sessions then build against the shared cache, with Bazel disk cache as the side-by-side baseline. Public.
 
-**Phases that run here:**
-- Phase 0: pin Bazel in `.bazelversion` (left empty until then) and pin toolchains.
-- Demo workload (`crates/`): enough Rust targets to make cache hits measurable.
-- Demo scripts (`scripts/`): run parallel agent sessions and cold/warm builds.
-- CI (`.github/workflows/`): CI matrix using `nativelink-action` in self-hosted mode. Fork PRs build without the cache. Never use `pull_request_target`.
+**What lives here:**
+- `.bazelversion`: empty until Phase 0 pins Bazel. Phase 0 also pins the rules_rust and Rust toolchain versions.
+- `crates/`: Rust crates with enough targets to make cache hits measurable.
+- `scripts/`: run cold and warm builds and parallel agent sessions.
+- `.github/workflows/`: CI matrix using `nativelink-action` in self-hosted mode. Fork PRs build without the cache. Never use `pull_request_target`.
+- `docs/DECISIONS.md`.
+
+**What does not live here:** the app, deployment, benchmark harness, and demo talk track (`nativelink-shared-cache`). This repo stays a plain customer-like workspace so the setup PR shows the real diff a user would get.
+
+**License:** Apache-2.0. Sample code that anyone can copy.
 
 Phase numbers and gates come from the build plan. Record decisions in `docs/DECISIONS.md` when set.
 
@@ -74,15 +79,27 @@ hosting, billing, autoscaling, production HA.
 
 ## Sibling repos
 
-| Repo | Local path | GitHub | Visibility |
-|---|---|---|---|
-| nativelink-shared-cache | `~/nativelink-takehome/nativelink-shared-cache` | https://github.com/devarispbrown/nativelink-shared-cache | public |
-| nativelink-demo-rust | `~/nativelink-takehome/nativelink-demo-rust` | https://github.com/devarispbrown/nativelink-demo-rust | public |
-| nativelink-proposal | `~/nativelink-takehome/nativelink-proposal` | https://github.com/devarispbrown/nativelink-proposal | private |
-| nativelink (fork) | `~/nativelink-takehome/upstream/nativelink` (symlink to `~/Code/projects/nativelink`) | https://github.com/devarispbrown/nativelink | public fork |
-| nativelink-action (fork) | `~/nativelink-takehome/upstream/nativelink-action` | https://github.com/devarispbrown/nativelink-action | public fork |
+```
+~/nativelink-takehome/
+├── upstream/
+│   ├── nativelink/            # fork: --check PR + Task 3 CI docs PR
+│   └── nativelink-action/     # fork: self-hosted fix, if Phase 0 finds one is needed
+├── nativelink-shared-cache/   # Task 2: app, deploy, bench, docs, demo (public)
+├── nativelink-demo-rust/      # Task 2: Bazel + rules_rust workspace the app installs on (public)
+└── nativelink-proposal/       # Task 3 + strategy: VOC, RICE, proposal, STRATEGY, 90 days (private)
+```
 
-Upstream forks: `upstream` remote points at TraceMachina with push disabled. Do not touch the `feat/config-named-unknown-fields` branch in the nativelink clone.
+| Repo | Local path | GitHub | Visibility | License |
+|---|---|---|---|---|
+| nativelink-shared-cache | `~/nativelink-takehome/nativelink-shared-cache` | https://github.com/devarispbrown/nativelink-shared-cache | public | FSL-1.1-Apache-2.0 |
+| nativelink-demo-rust | `~/nativelink-takehome/nativelink-demo-rust` | https://github.com/devarispbrown/nativelink-demo-rust | public | Apache-2.0 |
+| nativelink-proposal | `~/nativelink-takehome/nativelink-proposal` | https://github.com/devarispbrown/nativelink-proposal | private | none |
+| nativelink (fork) | `~/nativelink-takehome/upstream/nativelink` (symlink to `~/Code/projects/nativelink`) | https://github.com/devarispbrown/nativelink | public fork | FSL-1.1-Apache-2.0 (upstream) |
+| nativelink-action (fork) | `~/nativelink-takehome/upstream/nativelink-action` | https://github.com/devarispbrown/nativelink-action | public fork | BSL 1.1 per `LICENSE`; `package.json` says FSL-1.1-Apache-2.0 (unresolved upstream mismatch) |
+
+Upstream forks: `upstream` remote points at TraceMachina with push disabled. Do not touch the `feat/config-named-unknown-fields` branch in the nativelink clone. Upstream contributions are branches on these forks, opened as PRs against TraceMachina. NativeLink's `CONTRIBUTING.md` requires signed commits.
+
+Git: all remotes use the `github-personal` SSH alias (`git@github-personal:<owner>/<repo>.git`) and the `devarispbrown` account. Run `gh api user -q .login` before gh commands; switch with `gh auth switch -u devarispbrown` if it is not `devarispbrown`.
 
 ## Rules
 
