@@ -2,6 +2,7 @@
 //! that carries them. Encoded as protobuf (prost) on the wire and as JSON
 //! (serde) for humans and the HTTP API.
 
+pub mod analytics;
 pub mod columnar;
 pub mod tuning;
 

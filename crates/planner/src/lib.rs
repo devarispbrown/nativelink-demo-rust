@@ -1,5 +1,6 @@
 //! Grid path planning (A*) and path smoothing for a mobile base.
 
+pub mod footprint;
 pub mod tuning;
 
 use nalgebra::Vector2;

@@ -9,6 +9,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use telemetry::TelemetryFrame;
 use tower_http::compression::CompressionLayer;
@@ -20,7 +21,7 @@ struct Store {
     frames: u64,
     last: Option<TelemetryFrame>,
     /// Recent (x, y) positions, oldest first, at most tuning::TRACK_POINTS.
-    track: Vec<(f64, f64)>,
+    track: VecDeque<(f64, f64)>,
 }
 
 #[derive(Clone, Default)]
@@ -40,7 +41,8 @@ pub fn router(state: AppState) -> Router {
         .route("/track.png", get(track_png))
         .layer(DefaultBodyLimit::max(tuning::MAX_BODY_BYTES))
         .layer(CompressionLayer::new())
-        .layer(CorsLayer::permissive())
+        // No cross-origin access: robots and operators call this API directly.
+        .layer(CorsLayer::new())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -52,9 +54,9 @@ async fn ingest(State(state): State<AppState>, body: String) -> Result<StatusCod
     store.frames += 1;
     if let Some(pose) = &frame.pose {
         if store.track.len() == tuning::TRACK_POINTS {
-            store.track.remove(0);
+            store.track.pop_front();
         }
-        store.track.push((pose.x, pose.y));
+        store.track.push_back((pose.x, pose.y));
     }
     store.last = Some(frame);
     Ok(StatusCode::ACCEPTED)
@@ -85,7 +87,7 @@ pub fn render_track(track: &[(f64, f64)], size: u32) -> Vec<u8> {
 }
 
 async fn track_png(State(state): State<AppState>) -> impl IntoResponse {
-    let track = state.0.lock().unwrap().track.clone();
+    let track: Vec<(f64, f64)> = state.0.lock().unwrap().track.iter().copied().collect();
     ([(header::CONTENT_TYPE, "image/png")], render_track(&track, tuning::TRACK_IMAGE_SIZE))
 }
 

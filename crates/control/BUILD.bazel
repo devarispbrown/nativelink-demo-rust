@@ -6,7 +6,9 @@ rust_library(
     visibility = ["//visibility:public"],
     deps = [
         "//crates/planner",
+        "@crates//:k",
         "@crates//:nalgebra",
+        "@crates//:urdf-rs",
     ],
 )
 

@@ -1,6 +1,7 @@
 //! Path following: a PID controller steering a point robot along a
 //! waypoint path produced by `planner`.
 
+pub mod arm;
 pub mod tuning;
 
 use nalgebra::Vector2;

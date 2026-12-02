@@ -6,6 +6,7 @@ rust_library(
     visibility = ["//visibility:public"],
     deps = [
         "@crates//:nalgebra",
+        "@crates//:parry2d-f64",
         "@crates//:rand",
         "@crates//:rand_chacha",
         "@crates//:rayon",
