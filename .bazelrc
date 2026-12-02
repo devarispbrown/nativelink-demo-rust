@@ -1,2 +1,4 @@
 common --sandbox_default_allow_network=false
 common --incompatible_strict_action_env
+# Optimized builds: planning and simulation code is run at release speed.
+build --compilation_mode=opt

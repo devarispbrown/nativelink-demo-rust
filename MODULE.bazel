@@ -33,4 +33,18 @@ crate.from_cargo(
         "aarch64-apple-darwin",
     ],
 )
+
+# psm (via polars -> stacker) compiles assembly with the cc crate. Without a
+# prefix map the object file embeds the absolute execroot path, so its output
+# and every downstream action digest change with the output base (found by
+# scripts/determinism_check.sh in CI). rules_rust replaces ${pwd} with the
+# execroot (cargo/private/cargo_build_script_runner/bin.rs:155 @ 0.75.0).
+crate.annotation(
+    build_script_env = {
+        "ASMFLAGS": "-ffile-prefix-map=$${pwd}=.",
+        "CFLAGS": "-ffile-prefix-map=$${pwd}=.",
+    },
+    crate = "psm",
+    repositories = ["crates"],
+)
 use_repo(crate, "crates")
