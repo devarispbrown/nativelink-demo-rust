@@ -6,9 +6,9 @@ A small robotics-style service built with Bazel and rules_rust. It is the demo w
 
 ```mermaid
 graph TD
-  telemetry["telemetry<br/>prost + serde messages,<br/>Arrow IPC export, Polars analytics"]
+  telemetry["telemetry<br/>prost + serde messages,<br/>Arrow IPC export"]
   planner["planner<br/>A* + smoothing (nalgebra),<br/>footprint collision (parry2d), rayon"]
-  control["control<br/>PID follower, URDF arm kinematics (k),<br/>learned residual policy (candle)"]
+  control["control<br/>PID follower,<br/>URDF arm kinematics (k)"]
   sim["sim (binary + lib)<br/>closed-loop missions,<br/>rigid-body settle check (rapier3d)"]
   api["api (binary + lib)<br/>tokio + axum telemetry ingest,<br/>track PNG (image), tower-http"]
   planner --> control
@@ -51,12 +51,12 @@ All numbers come from [`.github/workflows/workspace-checks.yml`](.github/workflo
 ## Build properties
 
 - **Hermetic Rust.** rules_rust downloads the pinned Rust 1.99.1 toolchain. Actions run with `--sandbox_default_allow_network=false` and `--incompatible_strict_action_env` (`.bazelrc`).
-- **Deterministic.** `scripts/determinism_check.sh` builds twice from nothing in two different output bases and compares every action digest (the remote cache key) and every output digest. Two crates in the graph broke this, and both were fixed:
-  - `zstd-sys` (a `tower-http` compression codec) embedded the absolute output-base path in its link flags. The workspace uses only pure-Rust codecs.
-  - `psm` (pulled in by Polars through `stacker`) compiled assembly with the absolute execroot path in the object file. A crate annotation in `MODULE.bazel` passes `-ffile-prefix-map=${pwd}=.` to its compile.
+- **Deterministic.** `scripts/determinism_check.sh` builds twice from nothing in two different output bases and compares every action digest (the remote cache key) and every output digest. Two crates broke this while the workspace was being built; both were C code compiled by a Cargo build script, and both leaked the absolute output-base path:
+  - `zstd-sys` (a `tower-http` compression codec) put it in its link flags. The workspace now uses only pure-Rust codecs.
+  - `psm` (pulled in by Polars through `stacker`) put it in an assembled object file. A `crate.annotation` passing `-ffile-prefix-map=${pwd}=.` fixed it (CI run 46785397712: 962/962 digests identical). Polars was later removed to keep the cold build under 10 minutes, so the annotation is gone too.
 
-  This matters for a shared cache: a client whose output base differs from the writer's would otherwise miss every action downstream of those crates.
-- **Not hermetic yet:** the C linker and the C compiler used by `psm`'s build script come from the host. A hermetic C/C++ toolchain is listed under "Not included".
+  This matters for a shared cache: a client whose output base differs from the writer's would otherwise miss every action downstream of such a crate.
+- **Not hermetic yet:** the C linker comes from the host. A hermetic C/C++ toolchain is listed under "Not included".
 
 ## Simulating an agent's edit
 
@@ -64,7 +64,7 @@ All numbers come from [`.github/workflows/workspace-checks.yml`](.github/workflo
 
 ## Why this shape
 
-- **It looks like a robotics stack.** Messages and logging (`telemetry`), planning (`planner`), control (`control`), simulation (`sim`), and an operator-facing service (`api`) are the layers a robotics team keeps in separate packages. The dependencies are the libraries such teams use: nalgebra, parry and rapier for geometry and physics, URDF for robot descriptions, Arrow and Polars for log analysis, candle for small learned models.
+- **It looks like a robotics stack.** Messages and logging (`telemetry`), planning (`planner`), control (`control`), simulation (`sim`), and an operator-facing service (`api`) are the layers a robotics team keeps in separate packages. The dependencies are the libraries such teams use: nalgebra, parry and rapier for geometry and physics, URDF for robot descriptions, Arrow for log export, tokio and axum for services.
 - **It is Rust.** The assignment points at an accelerated Rust compiler. Rust builds are compile-heavy and cache well, so they show what a shared cache saves.
 - **Its edit pattern is realistic.** A deep chain (`planner` → `control` → `sim`) next to an independent branch (`api`) lets the demo show an edit invalidating only part of the graph.
 

@@ -12,17 +12,14 @@ path = "src/lib.rs"
 [dependencies]
 anyhow = "1"
 approx = "0.5"
-arrow = { version = "60", default-features = false, features = ["ipc", "csv", "json", "prettyprint"] }
+arrow = { version = "60", default-features = false, features = ["ipc"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"
-candle-core = { version = "0.11", default-features = false }
-candle-nn = { version = "0.11", default-features = false }
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "gif", "bmp", "rayon"] }
 k = "0.32"
 nalgebra = "0.34"
 parry2d-f64 = "0.26"
-polars = { version = "0.53", default-features = false, features = ["lazy", "fmt", "dtype-full"] }
 prost = "0.14"
 rand = "0.9"
 rand_chacha = "0.9"

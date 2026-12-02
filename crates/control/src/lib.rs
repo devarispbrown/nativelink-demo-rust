@@ -2,7 +2,6 @@
 //! waypoint path produced by `planner`.
 
 pub mod arm;
-pub mod policy;
 pub mod tuning;
 
 use nalgebra::Vector2;

@@ -6,7 +6,6 @@ rust_library(
     visibility = ["//visibility:public"],
     deps = [
         "@crates//:arrow",
-        "@crates//:polars",
         "@crates//:prost",
         "@crates//:serde",
         "@crates//:serde_json",
