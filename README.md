@@ -6,7 +6,7 @@ A small robotics-style service built with Bazel and rules_rust. It is the demo w
 
 ```mermaid
 graph TD
-  telemetry["telemetry<br/>prost + serde messages,<br/>Arrow IPC export"]
+  telemetry["telemetry<br/>prost + serde messages,<br/>Polars log analytics"]
   planner["planner<br/>A* + smoothing (nalgebra),<br/>footprint collision (parry2d), rayon"]
   control["control<br/>PID follower,<br/>URDF arm kinematics (k)"]
   sim["sim (binary + lib)<br/>closed-loop missions,<br/>rigid-body settle check (rapier3d)"]
@@ -46,17 +46,45 @@ scripts/determinism_check.sh                  # two clean builds, compare action
 
 All numbers come from [`.github/workflows/workspace-checks.yml`](.github/workflows/workspace-checks.yml) on GitHub-hosted `ubuntu-latest` runners (4 vCPU).
 
-<!-- MEASURED -->
+**Cold build** (`bazel test //...` with every cache off, including toolchain and crate downloads). Final workspace, 2026-12-02:
+
+| Run | Runner | Seconds | Minutes |
+|---|---|---|---|
+| [46798539583](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46798539583) | westus2, D4ads_v6 | 434 | 7:14 |
+| [46798539583](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46798539583) | WestUS3, D4ads_v6 | 461 | 7:41 |
+| [46798539583](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46798539583) | westus2, D4ads_v6 | 461 | 7:41 |
+| [46800507011](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46800507011) | WestUS3, D4ads_v7 | 425 | 7:05 |
+| [46800507011](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46800507011) | southcentralus, D4ads_v7 | 449 | 7:29 |
+| [46800507011](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46800507011) | eastus2, D4ads_v6 | 451 | 7:31 |
+
+All six samples are between 7:05 and 7:41. Runner hardware varies: no D4ads_v5 runner was assigned to the final workspace. With Arrow still in the graph, three v5 samples took 636 to 660 s (run [46795972432](https://github.com/devarispbrown/nativelink-demo-rust/actions/runs/46795972432)), so a v5 runner can take longer than the table shows.
+
+**Determinism:** two clean builds in different output bases on one runner: 769 of 769 action digests and 1,205 of 1,205 output digests identical (both runs above).
+
+**Agent edit:** after a cold build, `scripts/agent_edit.sh planner` followed by `bazel build //...` ran Rustc for these targets only, in every sample:
+
+```
+//crates/control:control
+//crates/control:control_test
+//crates/planner:planner
+//crates/planner:planner_test
+//crates/sim:sim
+//crates/sim:sim_lib
+//crates/sim:sim_test
+```
+
+`telemetry` and `api` did not rebuild.
 
 ## Build properties
 
 - **Hermetic Rust.** rules_rust downloads the pinned Rust 1.99.1 toolchain. Actions run with `--sandbox_default_allow_network=false` and `--incompatible_strict_action_env` (`.bazelrc`).
-- **Deterministic.** `scripts/determinism_check.sh` builds twice from nothing in two different output bases and compares every action digest (the remote cache key) and every output digest. Two crates broke this while the workspace was being built; both were C code compiled by a Cargo build script, and both leaked the absolute output-base path:
-  - `zstd-sys` (a `tower-http` compression codec) put it in its link flags. The workspace now uses only pure-Rust codecs.
-  - `psm` (pulled in by Polars through `stacker`) put it in an assembled object file. A `crate.annotation` passing `-ffile-prefix-map=${pwd}=.` fixed it (CI run 46785397712: 962/962 digests identical). Polars was later removed to keep the cold build under 10 minutes, so the annotation is gone too.
+- **Optimization level 1.** Every crate is compiled with `-Copt-level=1` (`.bazelrc`), so planning and simulation run at usable speed. Full `-c opt` measured 845 s cold, over the 10-minute budget.
+- **Deterministic.** `scripts/determinism_check.sh` builds twice from nothing in two different output bases and compares every action digest (the remote cache key) and every output digest. Two crates broke this while the workspace was being built. Both compile C with a Cargo build script, and both leaked the absolute output-base path:
+  - `zstd-sys` (a `tower-http` compression codec) put it in its link flags. The workspace uses only pure-Rust codecs instead.
+  - `psm` (pulled in by Polars through `stacker`) put it in an assembled object file. A `crate.annotation` in `MODULE.bazel` passes `-ffile-prefix-map=${pwd}=.` to its compile.
 
   This matters for a shared cache: a client whose output base differs from the writer's would otherwise miss every action downstream of such a crate.
-- **Not hermetic yet:** the C linker comes from the host. A hermetic C/C++ toolchain is listed under "Not included".
+- **Not hermetic yet:** the C linker and the C compiler used by `psm`'s build script come from the host. A hermetic C/C++ toolchain is listed under "Not included".
 
 ## Simulating an agent's edit
 
@@ -64,7 +92,7 @@ All numbers come from [`.github/workflows/workspace-checks.yml`](.github/workflo
 
 ## Why this shape
 
-- **It looks like a robotics stack.** Messages and logging (`telemetry`), planning (`planner`), control (`control`), simulation (`sim`), and an operator-facing service (`api`) are the layers a robotics team keeps in separate packages. The dependencies are the libraries such teams use: nalgebra, parry and rapier for geometry and physics, URDF for robot descriptions, Arrow for log export, tokio and axum for services.
+- **It looks like a robotics stack.** Messages and logging (`telemetry`), planning (`planner`), control (`control`), simulation (`sim`), and an operator-facing service (`api`) are the layers a robotics team keeps in separate packages. The dependencies are the libraries such teams use: nalgebra, parry and rapier for geometry and physics, URDF for robot descriptions, Polars for log analysis, tokio and axum for services.
 - **It is Rust.** The assignment points at an accelerated Rust compiler. Rust builds are compile-heavy and cache well, so they show what a shared cache saves.
 - **Its edit pattern is realistic.** A deep chain (`planner` → `control` → `sim`) next to an independent branch (`api`) lets the demo show an edit invalidating only part of the graph.
 
