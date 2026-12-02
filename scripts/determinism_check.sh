@@ -34,6 +34,14 @@ else
   status=1
   echo "FAIL: action digests differ:"
   diff "$work/actions-a.tsv" "$work/actions-b.tsv" | head -20
+  first=$(diff "$work/actions-a.tsv" "$work/actions-b.tsv" | sed -n 's/^< //p' | head -1 | cut -f1)
+  echo "first differing target: $first; command line and environment diff (a vs b):"
+  for run in a b; do
+    jq -r --arg t "$first" 'select(.targetLabel == $t and .digest != null) | (.commandArgs[], (.environmentVariables[]? | "ENV \(.name)=\(.value)"))' \
+      "$work/exec-$run.json" | sed "s#$work/ob-$run#<output_base>#g" >"$work/cmd-$run.txt"
+  done
+  diff "$work/cmd-a.txt" "$work/cmd-b.txt" | head -20 || true
+  echo "(identical after replacing the output base path => the difference is the output base path itself)"
 fi
 if diff -q "$work/outputs-a.tsv" "$work/outputs-b.tsv" >/dev/null; then
   echo "PASS: all $(wc -l <"$work/outputs-a.tsv" | tr -d ' ') output digests identical"
