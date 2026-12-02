@@ -58,6 +58,16 @@ jobs:
           repository-cache: false
       - name: Two clean builds, compare action digests
         run: scripts/determinism_check.sh "$RUNNER_TEMP/det" | tee "$RUNNER_TEMP/det.txt"
+      - name: Upload execution logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: determinism-logs
+          path: |
+            ${{ runner.temp }}/det/exec-*.json
+            ${{ runner.temp }}/det/actions-*.tsv
+            ${{ runner.temp }}/det/cmd-*.txt
+          retention-days: 3
       - name: Summary
         if: always()
         run: printf '### Determinism\n\n```\n%s\n```\n' "$(cat "$RUNNER_TEMP/det.txt" 2>/dev/null)" >> "$GITHUB_STEP_SUMMARY"

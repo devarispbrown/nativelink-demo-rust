@@ -33,8 +33,8 @@ if diff -q "$work/actions-a.tsv" "$work/actions-b.tsv" >/dev/null; then
 else
   status=1
   echo "FAIL: action digests differ:"
-  diff "$work/actions-a.tsv" "$work/actions-b.tsv" | head -20
-  first=$(diff "$work/actions-a.tsv" "$work/actions-b.tsv" | sed -n 's/^< //p' | head -1 | cut -f1)
+  diff "$work/actions-a.tsv" "$work/actions-b.tsv" | head -20 || true
+  first=$( { diff "$work/actions-a.tsv" "$work/actions-b.tsv" || true; } | sed -n 's/^< //p' | head -1 | cut -f1)
   echo "first differing target: $first; command line and environment diff (a vs b):"
   for run in a b; do
     jq -r --arg t "$first" 'select(.targetLabel == $t and .digest != null) | (.commandArgs[], (.environmentVariables[]? | "ENV \(.name)=\(.value)"))' \
@@ -48,6 +48,6 @@ if diff -q "$work/outputs-a.tsv" "$work/outputs-b.tsv" >/dev/null; then
 else
   status=1
   echo "FAIL: output digests differ:"
-  diff "$work/outputs-a.tsv" "$work/outputs-b.tsv" | head -20
+  diff "$work/outputs-a.tsv" "$work/outputs-b.tsv" | head -20 || true
 fi
 exit $status
