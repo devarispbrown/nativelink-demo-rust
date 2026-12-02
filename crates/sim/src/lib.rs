@@ -1,6 +1,7 @@
 //! Closed-loop mission simulation: build a world, plan, smooth, follow,
 //! and record telemetry frames along the way.
 
+pub mod physics;
 pub mod tuning;
 
 use serde::Serialize;
@@ -22,6 +23,7 @@ pub struct Report {
     pub steps: usize,
     pub max_deviation: f64,
     pub frames: usize,
+    pub chassis_rest_height: f32,
 }
 
 /// Runs one mission. Returns the report and the telemetry frames.
@@ -40,6 +42,7 @@ pub fn run(mission: &Mission) -> (Report, Vec<TelemetryFrame>) {
             steps: 0,
             max_deviation: 0.0,
             frames: 0,
+            chassis_rest_height: physics::settle_height(1.0, tuning::SETTLE_STEPS),
         };
         return (report, Vec::new());
     };
@@ -72,6 +75,7 @@ pub fn run(mission: &Mission) -> (Report, Vec<TelemetryFrame>) {
         steps: trace.len(),
         max_deviation: control::max_deviation(&path, &trace),
         frames: frames.len(),
+        chassis_rest_height: physics::settle_height(1.0, tuning::SETTLE_STEPS),
     };
     (report, frames)
 }

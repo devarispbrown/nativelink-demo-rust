@@ -5,6 +5,7 @@ pub mod tuning;
 use nalgebra::Vector2;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
+use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -125,6 +126,11 @@ pub fn plan(grid: &Grid, start: Cell, goal: Cell) -> Option<Vec<Cell>> {
     None
 }
 
+/// Plans from `start` to each goal in parallel (rayon). Results keep goal order.
+pub fn plan_many(grid: &Grid, start: Cell, goals: &[Cell]) -> Vec<Option<Vec<Cell>>> {
+    goals.par_iter().map(|&goal| plan(grid, start, goal)).collect()
+}
+
 /// Gradient smoothing of a grid path into continuous waypoints.
 pub fn smooth(path: &[Cell], iterations: usize) -> Vec<Vector2<f64>> {
     let original: Vec<Vector2<f64>> =
@@ -185,6 +191,15 @@ mod tests {
         assert_eq!(smoothed[0], Vector2::new(0.0, 0.0));
         assert_eq!(smoothed[4], Vector2::new(4.0, 0.0));
         assert!(path_length(&smoothed) < path_length(&smooth(&path, 0)));
+    }
+
+    #[test]
+    fn plan_many_matches_sequential() {
+        let grid = Grid::with_obstacles(40, 40, 0.2, 9);
+        let goals: Vec<Cell> = (0..16).map(|i| (39 - i, 39)).collect();
+        let parallel = plan_many(&grid, (0, 0), &goals);
+        let sequential: Vec<_> = goals.iter().map(|&g| plan(&grid, (0, 0), g)).collect();
+        assert_eq!(parallel, sequential);
     }
 
     #[test]

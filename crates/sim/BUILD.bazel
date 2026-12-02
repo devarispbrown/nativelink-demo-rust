@@ -13,6 +13,7 @@ rust_library(
         "//crates/planner",
         "//crates/telemetry",
         "@crates//:nalgebra",
+        "@crates//:rapier3d",
         "@crates//:serde",
     ],
 )

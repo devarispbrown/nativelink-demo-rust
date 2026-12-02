@@ -11,9 +11,11 @@ rust_library(
     deps = [
         "//crates/telemetry",
         "@crates//:axum",
+        "@crates//:image",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:tokio",
+        "@crates//:tower-http",
         "@crates//:tracing",
     ],
 )

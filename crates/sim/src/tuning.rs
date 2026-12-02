@@ -7,3 +7,5 @@ pub const REVISION: u32 = 0;
 pub const DT: f64 = 0.05;
 pub const SMOOTHING_ITERATIONS: usize = 30;
 pub const MAX_STEPS: usize = 50_000;
+/// Physics steps used to let the chassis settle.
+pub const SETTLE_STEPS: usize = 400;
