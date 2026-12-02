@@ -3,7 +3,6 @@
 //! (serde) for humans and the HTTP API.
 
 pub mod analytics;
-pub mod columnar;
 pub mod tuning;
 
 use prost::Message;
