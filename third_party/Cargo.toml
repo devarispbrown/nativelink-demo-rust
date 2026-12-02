@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 anyhow = "1"
 approx = "0.5"
+arrow = { version = "60", default-features = false, features = ["ipc", "csv", "json", "prettyprint"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"
 clap = { version = "4", features = ["derive"] }
@@ -27,6 +28,6 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["compression-full", "trace", "cors", "timeout"] }
+tower-http = { version = "0.6", features = ["compression-br", "compression-deflate", "compression-gzip", "trace", "cors", "timeout"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
