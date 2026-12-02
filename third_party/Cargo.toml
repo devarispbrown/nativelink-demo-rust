@@ -12,7 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 anyhow = "1"
 approx = "0.5"
-arrow = { version = "60", default-features = false, features = ["ipc", "csv", "json", "prettyprint"] }
+arrow = { version = "60", default-features = false, features = ["ipc", "csv"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"
 clap = { version = "4", features = ["derive"] }
