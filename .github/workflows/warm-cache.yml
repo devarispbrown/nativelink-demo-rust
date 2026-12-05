@@ -1,0 +1,65 @@
+# Demo prep: build main against the shared cache with the same settings the
+# generated workflow uses (nativelink-shared-cache templates/nativelink-build.yml),
+# and no benchmark namespace salt, so action keys match a fresh copy of this
+# repository. Dispatched before a demo.
+name: warm-cache
+run-name: warm-cache ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NATIVELINK_HOST: nativelink-shared-cache-dpb.fly.dev
+      NATIVELINK_PORT: "443"
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      # Same as templates/nativelink-build.yml.
+      - name: Write mTLS client files
+        env:
+          BUNDLE: ${{ secrets.NATIVELINK_CLIENT_BUNDLE }}
+        run: |
+          umask 077
+          dir="$HOME/.nativelink"
+          mkdir -p "$dir"
+          printf '%s\n' "$BUNDLE" | awk -v dir="$dir" '
+            /-----BEGIN CERTIFICATE-----/ { n++; out = (n == 1) ? dir "/ca.crt" : dir "/client.crt" }
+            /-----BEGIN [A-Z ]*PRIVATE KEY-----/ { out = dir "/client.key" }
+            out { print > out }
+            /-----END / { out = "" }'
+          for f in ca.crt client.crt client.key; do
+            [ -s "$dir/$f" ] || { echo "::error::NATIVELINK_CLIENT_BUNDLE is missing $f"; exit 1; }
+          done
+          {
+            echo ""
+            echo "build --tls_certificate=$dir/ca.crt"
+            echo "build --tls_client_certificate=$dir/client.crt"
+            echo "build --tls_client_key=$dir/client.key"
+            echo "build --remote_download_minimal"
+            echo "build --jobs=64"
+            echo "build --remote_cache_compression"
+            echo "build --remote_local_fallback"
+            echo "build --incompatible_remote_local_fallback_for_remote_cache"
+            echo "build --bes_upload_mode=fully_async"
+          } >> "$HOME/.bazelrc"
+
+      - uses: TraceMachina/nativelink-action@e51b024c3ee565b35ec5d70e311186cf44b072f1
+        with:
+          api_key: self-hosted
+          account: self-hosted
+          prefix: self-hosted
+          cache_url: grpcs://${{ env.NATIVELINK_HOST }}:${{ env.NATIVELINK_PORT }}
+          bes_url: grpcs://${{ env.NATIVELINK_HOST }}:${{ env.NATIVELINK_PORT }}
+          bes_results_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#
+
+      - name: Build and test
+        run: |
+          bazel test //... --build_event_json_file="$RUNNER_TEMP/bep.json"
+          jq -r 'select(.buildMetrics) | .buildMetrics.actionSummary.runnerCount[] | "\(.name): \(.count)"' "$RUNNER_TEMP/bep.json" | tee -a "$GITHUB_STEP_SUMMARY"

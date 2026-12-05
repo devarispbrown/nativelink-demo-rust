@@ -1,0 +1,179 @@
+# Benchmark job: one build of the checked-out ref with one cache
+# strategy. Dispatched by nativelink-shared-cache bench/run.py, which creates
+# the branches, queues the runs, and records which run is which. Numbers are
+# extracted later by bench/collect.py from this job's artifact, its step
+# timings, and its log; nothing here computes a result.
+#
+# Strategies (the only variable):
+#   no-cache    plain Bazel
+#   disk-cache  bazel-contrib/setup-bazel disk cache, configured as its README
+#               recommends (disk-cache: <name>, cache-save off for pull requests)
+#   nativelink       the shared NativeLink cache, set up as in
+#                    nativelink-shared-cache templates/nativelink-build.yml
+#   nativelink-zstd  nativelink plus --remote_cache_compression (zstd on the wire)
+#   combined         disk-cache and nativelink-zstd together: Bazel checks the
+#                    disk cache first, then the shared cache
+#
+# Every strategy gets the same bazelisk and repository caches, the same fetch
+# step, and the same namespace salt, so only the action cache differs.
+name: bench
+run-name: bench ${{ inputs.label }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        type: choice
+        options: [no-cache, disk-cache, nativelink, nativelink-zstd, combined]
+      namespace:
+        description: Fresh per cold run. Salts action keys and names the disk cache.
+        type: string
+      label:
+        description: Unique run label from bench/run.py (trial/strategy/scenario/role).
+        type: string
+      jobs:
+        description: Optional Bazel --jobs value (empty = Bazel default, the CPU count).
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      STRATEGY: ${{ inputs.strategy }}
+      JOBS: ${{ inputs.jobs }}
+      NAMESPACE: ${{ inputs.namespace }}
+      USE_DISK: ${{ inputs.strategy == 'disk-cache' || inputs.strategy == 'combined' }}
+      USE_NATIVELINK: ${{ inputs.strategy == 'nativelink' || inputs.strategy == 'nativelink-zstd' || inputs.strategy == 'combined' }}
+      USE_ZSTD: ${{ inputs.strategy == 'nativelink-zstd' || inputs.strategy == 'combined' }}
+      NATIVELINK_HOST: nativelink-shared-cache-dpb.fly.dev
+      NATIVELINK_PORT: "443"
+    steps:
+      - name: Network counter at job start
+        run: |
+          # upload-artifact rejects paths containing "..", so use RUNNER_TEMP.
+          RAW="$RUNNER_TEMP/bench-raw"
+          echo "RAW=$RAW" >> "$GITHUB_ENV"
+          mkdir -p "$RAW"
+          echo "job-start $(date +%s.%N) $(awk -F'[: ]+' 'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {print rx, tx}' /proc/net/dev)" >> "$RAW/net.txt"
+
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Runner
+        run: |
+          {
+            echo "nproc=$(nproc)"
+            echo "mem_gb=$(free -g | awk '/Mem:/ {print $2}')"
+            echo "imds=$(curl -s -m 3 -H Metadata:true 'http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01' | jq -c '{location, vmSize}' 2>/dev/null || echo null)"
+            echo "sha=$(git rev-parse HEAD)"
+          } | tee "$RAW/runner.txt"
+          echo "pre-setup $(date +%s.%N) $(awk -F'[: ]+' 'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {print rx, tx}' /proc/net/dev)" >> "$RAW/net.txt"
+
+      # bazel-contrib/setup-bazel 0.19.2. disk-cache is the strategy-B switch.
+      # Its key hashes MODULE.bazel, the lockfile and BUILD files
+      # (config.js:155-159 @ 0.19.2), and a run that restored the exact key
+      # skips the save (post.js:71-74).
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: ${{ (inputs.strategy == 'disk-cache' || inputs.strategy == 'combined') && format('bench-{0}', inputs.namespace) || 'false' }}
+          cache-save: ${{ github.event_name != 'pull_request' }}
+
+      - name: Network counter after setup
+        run: |
+          echo "post-setup $(date +%s.%N) $(awk -F'[: ]+' 'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {print rx, tx}' /proc/net/dev)" >> "$RAW/net.txt"
+          du -sb "$HOME/.cache/bazel-disk" 2>/dev/null | awk '{print "disk-cache-bytes-after-restore", $1}' >> "$RAW/net.txt" || true
+
+      # Fresh namespace: Bazel adds these exec properties to every action's
+      # cache key (checked on Bazel 9.3.3: a new value gives 0 hits, a reused
+      # value gives full hits). Same line for every strategy.
+      - name: Namespace salt
+        run: |
+          [[ "$NAMESPACE" =~ ^[a-z0-9-]{4,64}$ ]] || { echo "::error::namespace must match [a-z0-9-]{4,64}"; exit 1; }
+          echo "build --remote_default_exec_properties=bench-namespace=${NAMESPACE}" >> "$HOME/.bazelrc"
+          if [ -n "$JOBS" ]; then
+            [[ "$JOBS" =~ ^[0-9]{1,4}$ ]] || { echo "::error::jobs must be a number"; exit 1; }
+            echo "build --jobs=${JOBS}" >> "$HOME/.bazelrc"
+          fi
+
+      # Same as templates/nativelink-build.yml.
+      - name: Write mTLS client files
+        if: env.USE_NATIVELINK == 'true'
+        env:
+          BUNDLE: ${{ secrets.NATIVELINK_CLIENT_BUNDLE }}
+        run: |
+          umask 077
+          dir="$HOME/.nativelink"
+          mkdir -p "$dir"
+          printf '%s\n' "$BUNDLE" | awk -v dir="$dir" '
+            /-----BEGIN CERTIFICATE-----/ { n++; out = (n == 1) ? dir "/ca.crt" : dir "/client.crt" }
+            /-----BEGIN [A-Z ]*PRIVATE KEY-----/ { out = dir "/client.key" }
+            out { print > out }
+            /-----END / { out = "" }'
+          for f in ca.crt client.crt client.key; do
+            [ -s "$dir/$f" ] || { echo "::error::NATIVELINK_CLIENT_BUNDLE is missing $f"; exit 1; }
+          done
+          {
+            echo ""
+            echo "build --tls_certificate=$dir/ca.crt"
+            echo "build --tls_client_certificate=$dir/client.crt"
+            echo "build --tls_client_key=$dir/client.key"
+            echo "build --remote_download_minimal"
+            echo "build --jobs=64"
+            if [ "$USE_ZSTD" = "true" ]; then echo "build --remote_cache_compression"; fi
+          } >> "$HOME/.bazelrc"
+
+      # Same pin and inputs as templates/nativelink-build.yml (placeholders
+      # because nativelink-action@e51b024 requires them; RECON Q1).
+      - uses: TraceMachina/nativelink-action@e51b024c3ee565b35ec5d70e311186cf44b072f1
+        if: env.USE_NATIVELINK == 'true'
+        with:
+          api_key: self-hosted
+          account: self-hosted
+          prefix: self-hosted
+          cache_url: grpcs://${{ env.NATIVELINK_HOST }}:${{ env.NATIVELINK_PORT }}
+          bes_url: grpcs://${{ env.NATIVELINK_HOST }}:${{ env.NATIVELINK_PORT }}
+          bes_results_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#
+
+      # External repositories (toolchain, crates) are fetched here, the same
+      # way for every strategy, so the build step's traffic is cache traffic.
+      - name: Fetch
+        run: |
+          bazel fetch //...
+          echo "post-fetch $(date +%s.%N) $(awk -F'[: ]+' 'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {print rx, tx}' /proc/net/dev)" >> "$RAW/net.txt"
+
+      - name: Build and test
+        run: |
+          bazel test //... \
+            --build_event_json_file="$RAW/bep.json" \
+            --profile="$RAW/profile.json.gz" \
+            --noslim_profile
+          echo "post-build $(date +%s.%N) $(awk -F'[: ]+' 'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {print rx, tx}' /proc/net/dev)" >> "$RAW/net.txt"
+          du -sb "$HOME/.cache/bazel-disk" 2>/dev/null | awk '{print "disk-cache-bytes-after-build", $1}' >> "$RAW/net.txt" || true
+
+      - name: Keep the BEP metrics event only
+        if: always()
+        run: |
+          [ -f "$RAW/bep.json" ] && jq -c 'select(.buildMetrics or .id.buildMetrics or .finished or .started)' "$RAW/bep.json" > "$RAW/bep-metrics.json" || true
+          rm -f "$RAW/bep.json"
+          cp "$HOME/.bazelrc" "$RAW/home-bazelrc.txt" 2>/dev/null || true
+          sed -i '/tls_\|BEGIN\|END/d' "$RAW/home-bazelrc.txt" 2>/dev/null || true
+
+      # actions/upload-artifact v7.0.2
+      - name: Upload raw measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bench-raw
+          path: ${{ env.RAW }}
+          retention-days: 30
+          include-hidden-files: true
